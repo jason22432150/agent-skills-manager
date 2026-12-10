@@ -31,10 +31,15 @@ fn invalid(message: &str) -> io::Error {
 fn validate(record: &ManualPathRecord) -> io::Result<()> {
     if !record.path.is_absolute()
         || record.path.parent().is_none()
-        || record.path.components().any(|part| part == Component::ParentDir)
+        || record
+            .path
+            .components()
+            .any(|part| part == Component::ParentDir)
         || record.path.to_string_lossy().len() > 4096
     {
-        return Err(invalid("Manual root requires a bounded absolute directory path"));
+        return Err(invalid(
+            "Manual root requires a bounded absolute directory path",
+        ));
     }
     Ok(())
 }
@@ -202,10 +207,15 @@ mod tests {
         assert!(load_manual_paths(&config).unwrap().is_empty());
         assert!(add_manual_path(&config, record(skill_root.clone())).unwrap());
         assert!(!add_manual_path(&config, record(skill_root.clone())).unwrap());
-        assert_eq!(load_manual_paths(&config).unwrap(), vec![record(skill_root.clone())]);
+        assert_eq!(
+            load_manual_paths(&config).unwrap(),
+            vec![record(skill_root.clone())]
+        );
         assert!(!skill_root.exists());
         let bytes = fs::read(&config).unwrap();
-        assert!(String::from_utf8(bytes).unwrap().contains("\"schema_version\": 1"));
+        assert!(String::from_utf8(bytes)
+            .unwrap()
+            .contains("\"schema_version\": 1"));
     }
 
     #[test]
