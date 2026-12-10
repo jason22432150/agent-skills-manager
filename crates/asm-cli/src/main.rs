@@ -193,7 +193,8 @@ mod tests {
         let mut agents = discover_with_locations(&home, &[], None, &[], None);
         let roots = vec![(AgentKind::Cursor, path.clone()); 2];
         add_manual_roots(&mut agents, &roots);
-        let value: serde_json::Value = serde_json::from_str(&json_output(&agents).unwrap()).unwrap();
+        let value: serde_json::Value =
+            serde_json::from_str(&json_output(&agents).unwrap()).unwrap();
         assert_eq!(value["schema_version"], 1);
         assert_eq!(value["agents"].as_array().unwrap().len(), 6);
         let cursor = &value["agents"][2];
