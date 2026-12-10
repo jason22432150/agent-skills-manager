@@ -41,13 +41,9 @@ fn run(args: &[String]) -> Result<(), String> {
                 Vec::new()
             };
             let system_dir = cfg!(unix).then(|| PathBuf::from("/etc"));
-            for agent in discover_with_locations(
-                &home,
-                &search_path,
-                None,
-                &app_dirs,
-                system_dir.as_deref(),
-            ) {
+            for agent in
+                discover_with_locations(&home, &search_path, None, &app_dirs, system_dir.as_deref())
+            {
                 println!("{}: {}", agent.agent.display_name(), agent.status());
                 println!("  Config: {:?}", agent.config_dir);
                 println!("  Executable: {:?}", agent.executable);

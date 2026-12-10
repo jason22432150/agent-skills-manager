@@ -122,11 +122,7 @@ pub fn discover_with_locations(
                 }
                 AgentKind::Kiro => related_paths.push(home.join(".kiro/powers")),
                 AgentKind::Antigravity => {
-                    roots.push(root(
-                        agent,
-                        home.join(".gemini/antigravity-backup"),
-                        Backup,
-                    ));
+                    roots.push(root(agent, home.join(".gemini/antigravity-backup"), Backup));
                     let plugins = home.join(".gemini/config/plugins");
                     if let Ok(entries) = std::fs::read_dir(plugins) {
                         let mut paths: Vec<_> = entries
@@ -290,11 +286,22 @@ mod tests {
         let system = fixture.0.join("etc");
         let agents = discover_with_locations(&fixture.0, &[], None, &[apps], Some(&system));
         assert_eq!(agents[2].app_bundle.as_ref(), Some(&bundle));
-        assert!(agents[0].roots.iter().any(|root| root.scope == RootScope::System));
-        assert!(agents[5].roots.iter().any(|root| root.path == plugin
-            && root.scope == RootScope::Plugin));
-        assert!(agents[5].roots.iter().any(|root| root.scope == RootScope::Backup));
-        assert_eq!(agents[4].related_paths, vec![fixture.0.join(".kiro/powers")]);
+        assert!(agents[0]
+            .roots
+            .iter()
+            .any(|root| root.scope == RootScope::System));
+        assert!(agents[5]
+            .roots
+            .iter()
+            .any(|root| root.path == plugin && root.scope == RootScope::Plugin));
+        assert!(agents[5]
+            .roots
+            .iter()
+            .any(|root| root.scope == RootScope::Backup));
+        assert_eq!(
+            agents[4].related_paths,
+            vec![fixture.0.join(".kiro/powers")]
+        );
         assert!(agents.iter().all(|agent| agent.version.is_none()));
     }
 
