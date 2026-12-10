@@ -7,14 +7,16 @@ pub mod detect;
 use std::path::PathBuf;
 
 /// Distinguishes presence on disk from a verified, effective skill load.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Verification {
     Confirmed,
     Unverified,
 }
 
 /// A known AI agent, independently of whether its executable is installed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum AgentKind {
     Codex,
     ClaudeCode,
@@ -47,7 +49,8 @@ impl AgentKind {
 }
 
 /// Root classification must never be treated as proof of actual loading.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum RootScope {
     Global,
     Project,
@@ -56,10 +59,11 @@ pub enum RootScope {
     Backup,
     Source,
     UnknownNested,
+    Manual,
     System,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct SkillRoot {
     pub agent: AgentKind,
     pub path: PathBuf,
