@@ -1,10 +1,32 @@
 # Agent Skills Manager
 
-本機桌面應用與 CLI，用來盤點、檢視不同 AI Agent 的 Skills。
+用來盤點、檢視不同 AI Agent Skills 的本機桌面應用與 CLI。
 
-目前倉庫包含功能需求與第一階段規劃。實作尚未開始。
+目前進入 **P01（唯讀盤點）**，已建立 Rust workspace、共用核心的領域模型及 CLI 骨架。**尚未實作掃描及桌面介面**；不要把列出的 adapter 視為已安裝的 Agent。
+
+## 專案結構
+
+- `crates/asm-core`：Rust 共用領域模型，後續承擔偵測及掃描。
+- `crates/asm-cli`：`asm` CLI。
+- `apps/desktop`：後續 Tauri 2 桌面程式（尚未建立）。
+- `docs/adr`：架構決策。
+
+## 開發（macOS / Linux / Windows）
+
+前置：安裝 Rust stable 工具鏈（含 cargo、rustfmt、clippy），在本 Repository 根目錄執行：
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace --all-targets
+cargo run -p asm-cli -- --help
+cargo run -p asm-cli -- agents
+```
+
+上述命令只讀取專案程式碼，編譯時會建立可重建的 `target/` 目錄，不會修改 Agent Skills；如需清除編譯結果可執行 `cargo clean`。
 
 ## 文件
 
 - [功能需求](docs/Agent-Skills-Manager-功能需求.docx)
 - [第一階段規劃](docs/skills-manager-plan.md)
+- [ADR-0001 唯讀邊界](docs/adr/0001-read-only-boundary.md)
