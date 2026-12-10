@@ -27,20 +27,22 @@ jobs:
           components: rustfmt, clippy
       - name: Format
         run: cargo fmt --all -- --check
-      - name: Resolve dependencies
-        run: cargo generate-lockfile
+      - name: Fetch locked dependencies
+        run: cargo fetch --locked
       - name: Clippy
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: Test
         run: cargo test --locked --workspace --all-targets
-      - name: Record resolved lockfile
-        if: matrix.os == 'ubuntu-latest'
-        run: cat Cargo.lock
-      - name: Upload resolved lockfile
-        if: matrix.os == 'ubuntu-latest'
-        uses: actions/upload-artifact@v4
+  audit:
+    name: RustSec dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
         with:
-          name: cargo-lock
-          path: Cargo.lock
-          retention-days: 7
-          if-no-files-found: error
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --locked
+      - name: Audit committed lockfile
+        run: cargo audit --file Cargo.lock
