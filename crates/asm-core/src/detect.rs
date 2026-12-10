@@ -10,6 +10,7 @@ pub struct AgentDetection {
     pub config_exists: bool,
     pub roots: Vec<SkillRoot>,
     pub version: Option<String>,
+    pub version_source: Option<PathBuf>,
     pub app_bundle: Option<PathBuf>,
     pub related_paths: Vec<PathBuf>,
 }
@@ -136,7 +137,7 @@ pub fn discover_with_locations(
                 }
                 _ => {}
             }
-            if let Some(project) = project {
+            if let Some(project) = project.filter(|path| path.is_absolute()) {
                 let paths: &[&str] = match agent {
                     AgentKind::Codex => &[".agents/skills"],
                     AgentKind::ClaudeCode => &[".claude/skills"],
@@ -152,25 +153,84 @@ pub fn discover_with_locations(
                     AgentKind::Kiro => &[".kiro/skills", ".agents/skills"],
                     AgentKind::Antigravity => &[".agents/skills", ".agent/skills"],
                 };
-                roots.extend(
-                    paths
-                        .iter()
-                        .map(|path| root(agent, project.join(path), Project)),
-                );
+                if agent == AgentKind::Codex {
+                    roots.extend(
+                        codex_project_dirs(project)
+                            .into_iter()
+                            .map(|dir| root(agent, dir.join(".agents/skills"), Project)),
+                    );
+                } else {
+                    roots.extend(
+                        paths
+                            .iter()
+                            .map(|path| root(agent, project.join(path), Project)),
+                    );
+                }
             }
             let app_bundle = find_bundle(agent, app_dirs);
+            let version_info = app_bundle.as_deref().and_then(bundle_version);
             AgentDetection {
                 agent,
                 executable,
                 config_exists: config_dir.is_dir(),
                 config_dir,
                 roots,
-                version: None,
+                version: version_info.as_ref().map(|(value, _)| value.clone()),
+                version_source: version_info.map(|(_, source)| source),
                 app_bundle,
                 related_paths,
             }
         })
         .collect()
+}
+
+/// Stop at the nearest repository boundary; without one, use only the supplied directory.
+fn codex_project_dirs(project: &Path) -> Vec<&Path> {
+    let mut dirs = Vec::new();
+    for dir in project.ancestors() {
+        dirs.push(dir);
+        if dir.join(".git").symlink_metadata().is_ok() {
+            return dirs;
+        }
+    }
+    vec![project]
+}
+
+/// Read a bounded XML plist without launching an application.
+/// Binary or unsupported metadata remains unknown.
+fn bundle_version(bundle: &Path) -> Option<(String, PathBuf)> {
+    use std::io::Read;
+    let source = bundle.join("Contents/Info.plist");
+    let metadata = source.symlink_metadata().ok()?;
+    if !metadata.is_file() || metadata.len() > 1_048_576 {
+        return None;
+    }
+    let mut xml = String::new();
+    std::fs::File::open(&source)
+        .ok()?
+        .take(1_048_577)
+        .read_to_string(&mut xml)
+        .ok()?;
+    if xml.len() > 1_048_576 {
+        return None;
+    }
+    // Accept only a simple literal version field; reject ambiguous occurrences.
+    let key = "<key>CFBundleShortVersionString</key>";
+    if !xml.contains("<plist") || xml.matches(key).count() != 1 {
+        return None;
+    }
+    let (_, tail) = xml.split_once(key)?;
+    let value = tail.trim_start().strip_prefix("<string>")?;
+    let (value, _) = value.split_once("</string>")?;
+    if value.is_empty()
+        || value.len() > 128
+        || !value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b".+-_".contains(&b))
+    {
+        return None;
+    }
+    Some((value.to_owned(), source))
 }
 
 fn find_bundle(agent: AgentKind, app_dirs: &[PathBuf]) -> Option<PathBuf> {
@@ -303,6 +363,38 @@ mod tests {
             vec![fixture.0.join(".kiro/powers")]
         );
         assert!(agents.iter().all(|agent| agent.version.is_none()));
+    }
+
+    #[test]
+    fn codex_stops_at_repository_root() {
+        let fixture = Fixture::new();
+        let repo = fixture.0.join("repo");
+        let nested = repo.join("src/nested");
+        fs::create_dir_all(repo.join(".git")).unwrap();
+        fs::create_dir_all(&nested).unwrap();
+        let dirs = codex_project_dirs(&nested);
+        assert_eq!(
+            dirs,
+            vec![nested.as_path(), nested.parent().unwrap(), repo.as_path()]
+        );
+        assert_eq!(codex_project_dirs(&fixture.0), vec![fixture.0.as_path()]);
+    }
+
+    #[test]
+    fn bundle_version_is_read_only_and_bounded() {
+        let fixture = Fixture::new();
+        let bundle = fixture.0.join("Cursor.app");
+        fs::create_dir_all(bundle.join("Contents")).unwrap();
+        let plist = bundle.join("Contents/Info.plist");
+        let xml = b"<plist><dict><key>CFBundleShortVersionString</key><string>2.3.4</string></dict></plist>";
+        fs::write(&plist, xml).unwrap();
+        assert_eq!(
+            bundle_version(&bundle),
+            Some(("2.3.4".to_owned(), plist.clone()))
+        );
+        assert_eq!(fs::read(&plist).unwrap(), xml);
+        fs::write(&plist, b"bplist00").unwrap();
+        assert!(bundle_version(&bundle).is_none());
     }
 
     #[cfg(unix)]

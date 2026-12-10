@@ -1,7 +1,7 @@
 # ADR-0002：Agent 候選偵測
 
-P01-T02-R01/R02：以明確 home、PATH、選用 project 參數建構六種 Agent 路徑。執行檔候選不代表安裝確認；不執行未知程式取得版本。測試不讀取真實家目錄。
+R01–R04：六種 Agent 的唯讀候選路徑、App bundle、系統根、Plugin、備份及 Kiro powers 分類。候選不代表安裝確認或實際載入。
 
-P01-T02-R03：加入 macOS App bundle 候選（僅檢查 Info.plist 存在）、Codex 系統根、Cursor Plugin 候選、Antigravity Plugin 子目錄及備份候選、Kiro powers 非 skill 相關路徑。所有候選仍待驗證；不解析或執行 App。Plugin 路徑依規劃及候選命名，尚未以實際安裝驗證。系統與 App 位置可注入以隔離測試。
+R05：Codex 專案路徑向上搜尋至最近的 .git 邊界；沒有 Git 邊界時只保留明確指定目錄。App bundle 僅解析不超過 1 MiB 的簡單 XML 版本欄位，不執行 Agent、不解析外部實體；二進位 plist、無法辨識欄位及 CLI 版本仍為未知。版本來源隨結果保留，不能將 App 版本當成 CLI 版本。這是保守候選解析，不是完整 plist parser。
 
-待補：版本來源解析、Codex 專案向上搜尋、手動路徑、JSON、Windows 執行檔及真實 macOS 驗證。不可宣稱完整 F01 驗收。
+尚待：CLI 專案參數、手動路徑、JSON、Windows 執行檔、完整 plist 解析、真實 macOS 驗證。不得宣稱完整 F01 驗收。

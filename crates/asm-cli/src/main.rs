@@ -48,7 +48,8 @@ fn run(args: &[String]) -> Result<(), String> {
                 println!("  Config: {:?}", agent.config_dir);
                 println!("  Executable: {:?}", agent.executable);
                 println!("  App bundle: {:?}", agent.app_bundle);
-                println!("  Version: unknown");
+                println!("  Version: {:?}", agent.version);
+                println!("  Version source: {:?}", agent.version_source);
                 for path in agent.related_paths {
                     println!("  Related (not a skill root): {path:?}");
                 }
