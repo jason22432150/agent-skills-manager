@@ -1,4 +1,5 @@
 use asm_core::detect::{discover_with_locations, AgentDetection};
+use asm_core::paths::{add_manual_path, load_manual_paths, ManualPathRecord};
 use asm_core::{AgentKind, RootScope, SkillRoot, Verification};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -14,10 +15,11 @@ fn help() {
     println!("Agent Skills Manager (asm)");
     println!("Usage: asm <command>");
     println!("  agents [--json] [--project PATH] [--root AGENT PATH]...");
+    println!("  paths add AGENT PATH   Persist one manual search root");
     println!("  --help      Show this help message");
     println!("  --version   Show version");
     println!("Agent IDs: codex, claude_code, cursor, open_code, kiro, antigravity");
-    println!("Manual roots apply only to this invocation; no settings are written.");
+    println!("--root is temporary; paths add writes only the application registry.");
     println!("Note: Skill scanning is not implemented yet.");
 }
 
@@ -89,12 +91,55 @@ fn json_output(agents: &[AgentDetection]) -> Result<String, String> {
     .map_err(|error| error.to_string())
 }
 
-fn list_agents(options: AgentOptions) -> Result<(), String> {
-    let home = std::env::var_os("HOME")
+fn home_dir() -> Result<PathBuf, String> {
+    std::env::var_os("HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())
-        .ok_or("Home directory unavailable")?;
+        .ok_or_else(|| "Home directory unavailable".to_owned())
+}
+
+fn manual_registry(home: &std::path::Path) -> PathBuf {
+    #[cfg(target_os = "macos")]
+    {
+        home.join("Library/Application Support/Agent Skills Manager/paths.json")
+    }
+    #[cfg(target_os = "windows")]
+    {
+        std::env::var_os("APPDATA")
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
+            .unwrap_or_else(|| home.join("AppData/Roaming"))
+            .join("Agent Skills Manager/paths.json")
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        std::env::var_os("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
+            .unwrap_or_else(|| home.join(".config"))
+            .join("agent-skills-manager/paths.json")
+    }
+}
+
+fn persist_root(agent: &str, path: &str) -> Result<(), String> {
+    let record = ManualPathRecord {
+        agent: agent_kind(agent)?,
+        path: absolute_path(path)?,
+    };
+    let home = home_dir()?;
+    let registry = manual_registry(&home);
+    let added = add_manual_path(&registry, record).map_err(|error| error.to_string())?;
+    if added {
+        println!("Manual root saved in application registry: {registry:?}");
+    } else {
+        println!("Manual root already registered");
+    }
+    Ok(())
+}
+
+fn list_agents(options: AgentOptions) -> Result<(), String> {
+    let home = home_dir()?;
     let search_path = std::env::var_os("PATH")
         .map(|value| std::env::split_paths(&value).collect::<Vec<_>>())
         .unwrap_or_default();
@@ -111,7 +156,14 @@ fn list_agents(options: AgentOptions) -> Result<(), String> {
         &app_dirs,
         system_dir.as_deref(),
     );
-    add_manual_roots(&mut agents, &options.roots);
+    let stored = load_manual_paths(&manual_registry(&home))
+        .map_err(|error| format!("Invalid manual path registry: {error}"))?;
+    let mut all_roots: Vec<_> = stored
+        .into_iter()
+        .map(|record| (record.agent, record.path))
+        .collect();
+    all_roots.extend(options.roots);
+    add_manual_roots(&mut agents, &all_roots);
     if options.json {
         println!("{}", json_output(&agents)?);
     } else {
@@ -148,6 +200,9 @@ fn run(args: &[String]) -> Result<(), String> {
             Ok(())
         }
         [command, rest @ ..] if command == "agents" => list_agents(parse_agents(rest)?),
+        [command, action, agent, path] if command == "paths" && action == "add" => {
+            persist_root(agent, path)
+        }
         _ => Err("Unknown command. Run `asm --help` for usage.".into()),
     }
 }
@@ -180,6 +235,7 @@ mod tests {
     fn unknown_commands_fail_closed() {
         assert!(run(&["install".to_owned()]).is_err());
         assert!(run(&["scan".to_owned()]).is_err());
+        assert!(run(&strings(&["paths", "add", "unknown", "/tmp"])).is_err());
         assert!(parse_agents(&strings(&["--project"])).is_err());
         assert!(parse_agents(&strings(&["--project", "relative"])).is_err());
         assert!(parse_agents(&strings(&["--json", "--json"])).is_err());

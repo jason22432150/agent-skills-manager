@@ -30,6 +30,10 @@ cargo run -p asm-cli -- agents --json
 
 `agents --project PATH` 接受絕對專案路徑；`--root AGENT PATH` 可重複指定本次執行的手動候選根，亦須為絕對路徑。`--json` 輸出 schema_version 1 的 JSON。手動候選不會寫入設定、不會被視為已啟用。輸出含私人路徑，請勿提交至公開儲存庫。
 
+## 永久手動路徑
+
+`asm paths add cursor /絕對路徑/skills` 會**寫入本程式專用** `paths.json`；下次執行 `asm agents --json` 會載入這些候選根。單次 `agents --root cursor /絕對路徑/skills` 仍不會持久化。設定檔位置：macOS `~/Library/Application Support/Agent Skills Manager/paths.json`；Linux `${XDG_CONFIG_HOME:-~/.config}/agent-skills-manager/paths.json`；Windows `%APPDATA%\\Agent Skills Manager\\paths.json`（Windows 相容性待驗證）。此功能僅修改程式自己的設定檔，不會建立、移動或修改 Skills。寫入以暫存檔與原子取代降低中斷造成的損毀；目前不支援多個執行個體同時寫入，勿同時執行 `paths add`。若設定檔毀損，程式會報錯並保留原檔，請先備份再修復。
+
 ## 文件
 
 - [功能需求](docs/Agent-Skills-Manager-功能需求.docx)

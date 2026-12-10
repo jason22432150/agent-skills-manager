@@ -13,3 +13,5 @@ R08：加入 GitHub 官方 macos-15 Runner 與 Ubuntu 並行測試；CI 先產�
 R09：Cargo.lock 取自 CI #17 與 #18 的 Ubuntu Job 原始輸出，逐字比對一致後入庫。取消每次重新解析版本，改用 cargo fetch/clippy/test --locked。新增獨立 RustSec cargo-audit Job，不忽略公告或允許失敗。稽核工具目前透過 cargo install --locked 安裝，工具版本本身尚未固定。此處固定相依圖，不宣稱位元級可重現建置。
 
 R10：macOS 使用絕對路徑 /usr/bin/plutil 的 -extract raw -expect string -n --，安全地讀取 XML/Binary Info.plist 至 stdout，不經 shell、不執行任何 Agent、不使用 -convert 覆寫。讀取前保留 1 MiB 檔案大小限制、版本值最多 128 bytes 且字元白名單；讀取失敗標未知。macOS fixture 測試先於暫存目錄產生 binary plist 並比對原檔位元不變。非 macOS 保留受限 XML 偵測，binary 仍未知。使用系統工具會額外啟動唯讀子行程，並非純 Rust plist parser。
+
+R11：加入 App-owned JSON 手動路徑登錄（schema_version=1），macOS Application Support、Linux XDG config、Windows APPDATA 作為設定候選位置；paths add 僅寫本程式目錄，agents 自動讀入並與單次 --root 合併。禁止相對路徑、父目錄跳轉、符號連結設定檔、未知 schema、超量檔案與壞掉的 JSON；以原子暫存檔取代，測試確保沒有觸碰 skill 目錄。持久化是本程式設定例外，不是修改 Agent 或 Skills；尚未提供多進程寫入鎖，Windows 檔案取代需實機驗證。
