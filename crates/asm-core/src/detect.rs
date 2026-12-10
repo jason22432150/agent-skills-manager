@@ -45,7 +45,11 @@ fn root(agent: AgentKind, path: PathBuf, scope: RootScope) -> SkillRoot {
 }
 
 /// Candidate roots are not evidence of actual agent loading.
-pub fn discover(home: &Path, search_path: &[PathBuf], project: Option<&Path>) -> Vec<AgentDetection> {
+pub fn discover(
+    home: &Path,
+    search_path: &[PathBuf],
+    project: Option<&Path>,
+) -> Vec<AgentDetection> {
     use RootScope::*;
     AgentKind::ALL
         .into_iter()
@@ -101,7 +105,9 @@ pub fn discover(home: &Path, search_path: &[PathBuf], project: Option<&Path>) ->
                         ".claude/skills",
                         ".codex/skills",
                     ],
-                    AgentKind::OpenCode => &[".opencode/skills", ".claude/skills", ".agents/skills"],
+                    AgentKind::OpenCode => {
+                        &[".opencode/skills", ".claude/skills", ".agents/skills"]
+                    }
                     AgentKind::Kiro => &[".kiro/skills", ".agents/skills"],
                     AgentKind::Antigravity => &[".agents/skills", ".agent/skills"],
                 };
