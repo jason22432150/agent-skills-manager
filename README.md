@@ -2,7 +2,7 @@
 
 用來盤點、檢視不同 AI Agent Skills 的本機桌面應用與 CLI。
 
-目前進入 **P01（唯讀盤點）**，已建立 Rust workspace、共用核心的領域模型及 CLI 骨架。**尚未實作掃描及桌面介面**；不要把列出的 adapter 視為已安裝的 Agent。
+目前進入 **P01（唯讀盤點）**，已建立 Rust workspace、共用核心的領域模型及 CLI 骨架。**尚未實作掃描及桌面介面**；CLI 已能唯讀列出 Agent 設定目錄與 PATH 執行檔候選；版本及實際載入仍為未知，不執行 Agent 程式。
 
 ## 專案結構
 
@@ -23,7 +23,7 @@ cargo run -p asm-cli -- --help
 cargo run -p asm-cli -- agents
 ```
 
-上述命令只讀取專案程式碼，編譯時會建立可重建的 `target/` 目錄，不會修改 Agent Skills；如需清除編譯結果可執行 `cargo clean`。
+測試只使用隔離 fixture；agents 命令會讀取本機設定目錄及 PATH 的檔案 metadata，不會執行 Agent。輸出包含本機路徑，請勿公開貼上。上述編譯命令只讀取專案程式碼，編譯時會建立可重建的 `target/` 目錄，不會修改 Agent Skills；如需清除編譯結果可執行 `cargo clean`。
 
 ## 文件
 

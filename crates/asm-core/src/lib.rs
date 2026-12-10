@@ -1,6 +1,8 @@
 //! Shared, read-only models for Agent Skills Manager.
 //!
-//! Phase P01-T01 intentionally does not discover, read, or write agent directories.
+//! Discovery uses filesystem metadata without executing agent binaries.
+
+pub mod detect;
 
 use std::path::PathBuf;
 

@@ -1,14 +1,15 @@
-use asm_core::AgentKind;
+use asm_core::detect::discover;
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 fn help() {
     println!("Agent Skills Manager (asm)");
     println!("Usage: asm <command>");
     println!("Commands:");
-    println!("  agents      List supported agent adapters (not installed agents)");
+    println!("  agents      Detect agent executable and configuration candidates");
     println!("  --help      Show this help message");
     println!("  --version   Show version");
-    println!("Note: Filesystem detection and scanning are not implemented yet.");
+    println!("Note: Skill scanning is not implemented yet.");
 }
 
 fn run(args: &[String]) -> Result<(), String> {
@@ -26,9 +27,22 @@ fn run(args: &[String]) -> Result<(), String> {
             Ok(())
         }
         [command] if command == "agents" => {
-            println!("Supported adapters (installation not checked):");
-            for agent in AgentKind::ALL {
-                println!("- {}", agent.display_name());
+            let home = std::env::var_os("HOME")
+                .or_else(|| std::env::var_os("USERPROFILE"))
+                .map(PathBuf::from)
+                .filter(|path| path.is_absolute())
+                .ok_or("Home directory unavailable")?;
+            let search_path = std::env::var_os("PATH")
+                .map(|value| std::env::split_paths(&value).collect::<Vec<_>>())
+                .unwrap_or_default();
+            for agent in discover(&home, &search_path, None) {
+                println!("{}: {}", agent.agent.display_name(), agent.status());
+                println!("  Config: {:?}", agent.config_dir);
+                println!("  Executable: {:?}", agent.executable);
+                println!("  Version: unknown");
+                for root in agent.roots {
+                    println!("  {:?}: {:?} (unverified)", root.scope, root.path);
+                }
             }
             Ok(())
         }
@@ -53,7 +67,6 @@ mod tests {
 
     #[test]
     fn known_commands_succeed() {
-        assert!(run(&["agents".to_owned()]).is_ok());
         assert!(run(&["--help".to_owned()]).is_ok());
     }
 
