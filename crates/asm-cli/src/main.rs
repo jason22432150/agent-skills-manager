@@ -1,4 +1,4 @@
-use asm_core::detect::discover;
+use asm_core::detect::discover_with_locations;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -35,11 +35,27 @@ fn run(args: &[String]) -> Result<(), String> {
             let search_path = std::env::var_os("PATH")
                 .map(|value| std::env::split_paths(&value).collect::<Vec<_>>())
                 .unwrap_or_default();
-            for agent in discover(&home, &search_path, None) {
+            let app_dirs = if cfg!(target_os = "macos") {
+                vec![PathBuf::from("/Applications"), home.join("Applications")]
+            } else {
+                Vec::new()
+            };
+            let system_dir = cfg!(unix).then(|| PathBuf::from("/etc"));
+            for agent in discover_with_locations(
+                &home,
+                &search_path,
+                None,
+                &app_dirs,
+                system_dir.as_deref(),
+            ) {
                 println!("{}: {}", agent.agent.display_name(), agent.status());
                 println!("  Config: {:?}", agent.config_dir);
                 println!("  Executable: {:?}", agent.executable);
+                println!("  App bundle: {:?}", agent.app_bundle);
                 println!("  Version: unknown");
+                for path in agent.related_paths {
+                    println!("  Related (not a skill root): {path:?}");
+                }
                 for root in agent.roots {
                     println!("  {:?}: {:?} (unverified)", root.scope, root.path);
                 }

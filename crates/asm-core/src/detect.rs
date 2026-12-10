@@ -10,12 +10,16 @@ pub struct AgentDetection {
     pub config_exists: bool,
     pub roots: Vec<SkillRoot>,
     pub version: Option<String>,
+    pub app_bundle: Option<PathBuf>,
+    pub related_paths: Vec<PathBuf>,
 }
 
 impl AgentDetection {
     pub fn status(&self) -> &'static str {
         if self.executable.is_some() {
             "Executable found; installation unverified"
+        } else if self.app_bundle.is_some() {
+            "Application bundle found; installation unverified"
         } else if self.config_exists {
             "Config directory found; executable unverified"
         } else {
@@ -49,6 +53,17 @@ pub fn discover(
     home: &Path,
     search_path: &[PathBuf],
     project: Option<&Path>,
+) -> Vec<AgentDetection> {
+    discover_with_locations(home, search_path, project, &[], None)
+}
+
+/// Explicit locations keep tests independent of the real machine.
+pub fn discover_with_locations(
+    home: &Path,
+    search_path: &[PathBuf],
+    project: Option<&Path>,
+    app_dirs: &[PathBuf],
+    system_dir: Option<&Path>,
 ) -> Vec<AgentDetection> {
     use RootScope::*;
     AgentKind::ALL
@@ -95,6 +110,36 @@ pub fn discover(
                 .iter()
                 .map(|(path, scope)| root(agent, home.join(path), *scope))
                 .collect();
+            let mut related_paths = Vec::new();
+            match agent {
+                AgentKind::Codex => {
+                    if let Some(system) = system_dir {
+                        roots.push(root(agent, system.join("codex/skills"), System));
+                    }
+                }
+                AgentKind::Cursor => {
+                    roots.push(root(agent, home.join(".cursor/plugins"), Plugin));
+                }
+                AgentKind::Kiro => related_paths.push(home.join(".kiro/powers")),
+                AgentKind::Antigravity => {
+                    roots.push(root(
+                        agent,
+                        home.join(".gemini/antigravity-backup"),
+                        Backup,
+                    ));
+                    let plugins = home.join(".gemini/config/plugins");
+                    if let Ok(entries) = std::fs::read_dir(plugins) {
+                        let mut paths: Vec<_> = entries
+                            .filter_map(Result::ok)
+                            .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+                            .map(|entry| entry.path().join("skills"))
+                            .collect();
+                        paths.sort();
+                        roots.extend(paths.into_iter().map(|path| root(agent, path, Plugin)));
+                    }
+                }
+                _ => {}
+            }
             if let Some(project) = project {
                 let paths: &[&str] = match agent {
                     AgentKind::Codex => &[".agents/skills"],
@@ -117,6 +162,7 @@ pub fn discover(
                         .map(|path| root(agent, project.join(path), Project)),
                 );
             }
+            let app_bundle = find_bundle(agent, app_dirs);
             AgentDetection {
                 agent,
                 executable,
@@ -124,9 +170,27 @@ pub fn discover(
                 config_dir,
                 roots,
                 version: None,
+                app_bundle,
+                related_paths,
             }
         })
         .collect()
+}
+
+fn find_bundle(agent: AgentKind, app_dirs: &[PathBuf]) -> Option<PathBuf> {
+    let names: &[&str] = match agent {
+        AgentKind::Codex => &["Codex.app"],
+        AgentKind::ClaudeCode => &[],
+        AgentKind::Cursor => &["Cursor.app"],
+        AgentKind::OpenCode => &["OpenCode.app"],
+        AgentKind::Kiro => &["Kiro.app"],
+        AgentKind::Antigravity => &["Antigravity.app"],
+    };
+    app_dirs
+        .iter()
+        .filter(|dir| dir.is_absolute())
+        .flat_map(|dir| names.iter().map(move |name| dir.join(name)))
+        .find(|path| path.join("Contents/Info.plist").is_file())
 }
 
 fn executable_file(path: &Path) -> bool {
@@ -212,6 +276,26 @@ mod tests {
             }
         }
         assert!(!project.exists());
+    }
+
+    #[test]
+    fn explicit_locations_classify_candidates() {
+        let fixture = Fixture::new();
+        let apps = fixture.0.join("Applications");
+        let bundle = apps.join("Cursor.app");
+        fs::create_dir_all(bundle.join("Contents")).unwrap();
+        fs::write(bundle.join("Contents/Info.plist"), b"fixture").unwrap();
+        let plugin = fixture.0.join(".gemini/config/plugins/example/skills");
+        fs::create_dir_all(&plugin).unwrap();
+        let system = fixture.0.join("etc");
+        let agents = discover_with_locations(&fixture.0, &[], None, &[apps], Some(&system));
+        assert_eq!(agents[2].app_bundle.as_ref(), Some(&bundle));
+        assert!(agents[0].roots.iter().any(|root| root.scope == RootScope::System));
+        assert!(agents[5].roots.iter().any(|root| root.path == plugin
+            && root.scope == RootScope::Plugin));
+        assert!(agents[5].roots.iter().any(|root| root.scope == RootScope::Backup));
+        assert_eq!(agents[4].related_paths, vec![fixture.0.join(".kiro/powers")]);
+        assert!(agents.iter().all(|agent| agent.version.is_none()));
     }
 
     #[cfg(unix)]

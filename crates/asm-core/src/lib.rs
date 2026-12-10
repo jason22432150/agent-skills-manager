@@ -56,6 +56,7 @@ pub enum RootScope {
     Backup,
     Source,
     UnknownNested,
+    System,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
