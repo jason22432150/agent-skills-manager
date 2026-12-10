@@ -7,3 +7,5 @@ R05：Codex 專案路徑向上搜尋至最近的 .git 邊界；沒有 Git 邊界
 R06：CLI 支援絕對專案路徑、單次手動候選根及具 schema_version 的 JSON，使用 serde 序列化，不自行拼接 JSON。手動根不持久化，重複路徑不重複加入。
 
 尚待：持久化手動路徑、Windows 執行檔、完整 plist 解析、真實 macOS 驗證。不得宣稱完整 F01 驗收。
+
+R08：加入 GitHub 官方 macos-15 Runner 與 Ubuntu 並行測試；CI 先產生 lockfile，再以 --locked 執行 Clippy 與測試，並由 Ubuntu Job 輸出、保存 Cargo.lock 供下一修訂版納入版本控制。此為過渡流程，不代表跨執行可重現建置；鎖檔入庫後需移除 generate-lockfile 並加入相依安全稽核。尚未新增 plist 相依，先固定現有依賴。
