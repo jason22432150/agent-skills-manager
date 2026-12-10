@@ -196,17 +196,53 @@ fn codex_project_dirs(project: &Path) -> Vec<&Path> {
     vec![project]
 }
 
-/// Read a bounded XML plist without launching an application.
-/// Binary or unsupported metadata remains unknown.
+/// Read one bounded Info.plist field without executing an Agent.
 fn bundle_version(bundle: &Path) -> Option<(String, PathBuf)> {
-    use std::io::Read;
     let source = bundle.join("Contents/Info.plist");
     let metadata = source.symlink_metadata().ok()?;
     if !metadata.is_file() || metadata.len() > 1_048_576 {
         return None;
     }
+    let version = read_plist_version(&source)?;
+    if version.is_empty()
+        || version.len() > 128
+        || !version
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b".+-_".contains(&b))
+    {
+        return None;
+    }
+    Some((version, source))
+}
+
+/// macOS plutil reads XML and binary plist; -extract writes to stdout only.
+#[cfg(target_os = "macos")]
+fn read_plist_version(source: &Path) -> Option<String> {
+    let output = std::process::Command::new("/usr/bin/plutil")
+        .args([
+            "-extract",
+            "CFBundleShortVersionString",
+            "raw",
+            "-expect",
+            "string",
+            "-n",
+            "--",
+        ])
+        .arg(source)
+        .output()
+        .ok()?;
+    if !output.status.success() || output.stdout.len() > 128 {
+        return None;
+    }
+    String::from_utf8(output.stdout).ok()
+}
+
+/// Non-macOS fallback recognizes a narrow XML subset; binary stays unverified.
+#[cfg(not(target_os = "macos"))]
+fn read_plist_version(source: &Path) -> Option<String> {
+    use std::io::Read;
     let mut xml = String::new();
-    std::fs::File::open(&source)
+    std::fs::File::open(source)
         .ok()?
         .take(1_048_577)
         .read_to_string(&mut xml)
@@ -214,7 +250,6 @@ fn bundle_version(bundle: &Path) -> Option<(String, PathBuf)> {
     if xml.len() > 1_048_576 {
         return None;
     }
-    // Accept only a simple literal version field; reject ambiguous occurrences.
     let key = "<key>CFBundleShortVersionString</key>";
     if !xml.contains("<plist") || xml.matches(key).count() != 1 {
         return None;
@@ -222,15 +257,7 @@ fn bundle_version(bundle: &Path) -> Option<(String, PathBuf)> {
     let (_, tail) = xml.split_once(key)?;
     let value = tail.trim_start().strip_prefix("<string>")?;
     let (value, _) = value.split_once("</string>")?;
-    if value.is_empty()
-        || value.len() > 128
-        || !value
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b".+-_".contains(&b))
-    {
-        return None;
-    }
-    Some((value.to_owned(), source))
+    Some(value.to_owned())
 }
 
 fn find_bundle(agent: AgentKind, app_dirs: &[PathBuf]) -> Option<PathBuf> {
@@ -274,6 +301,7 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     static NEXT: AtomicUsize = AtomicUsize::new(0);
+    const PLIST_XML: &[u8] = b"<?xml version=\"1.0\" encoding=\"UTF-8\"?><plist version=\"1.0\"><dict><key>CFBundleShortVersionString</key><string>2.3.4</string></dict></plist>";
 
     struct Fixture(PathBuf);
     impl Fixture {
@@ -386,15 +414,54 @@ mod tests {
         let bundle = fixture.0.join("Cursor.app");
         fs::create_dir_all(bundle.join("Contents")).unwrap();
         let plist = bundle.join("Contents/Info.plist");
-        let xml = b"<plist><dict><key>CFBundleShortVersionString</key><string>2.3.4</string></dict></plist>";
-        fs::write(&plist, xml).unwrap();
+        fs::write(&plist, PLIST_XML).unwrap();
         assert_eq!(
             bundle_version(&bundle),
             Some(("2.3.4".to_owned(), plist.clone()))
         );
-        assert_eq!(fs::read(&plist).unwrap(), xml);
+        assert_eq!(fs::read(&plist).unwrap(), PLIST_XML);
         fs::write(&plist, b"bplist00").unwrap();
         assert!(bundle_version(&bundle).is_none());
+    }
+
+    #[test]
+    fn invalid_plist_versions_stay_unknown() {
+        let fixture = Fixture::new();
+        let bundle = fixture.0.join("Bad.app");
+        fs::create_dir_all(bundle.join("Contents")).unwrap();
+        let plist = bundle.join("Contents/Info.plist");
+        fs::write(&plist, b"not a plist").unwrap();
+        assert!(bundle_version(&bundle).is_none());
+        fs::write(&plist, b"bplist00").unwrap();
+        assert!(bundle_version(&bundle).is_none());
+        fs::write(&plist, vec![b'x'; 1_048_577]).unwrap();
+        assert!(bundle_version(&bundle).is_none());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn binary_plist_version_is_read_without_mutation() {
+        let fixture = Fixture::new();
+        let xml_source = fixture.0.join("source.xml");
+        fs::write(&xml_source, PLIST_XML).unwrap();
+        let bundle = fixture.0.join("Binary.app");
+        fs::create_dir_all(bundle.join("Contents")).unwrap();
+        let plist = bundle.join("Contents/Info.plist");
+        let status = std::process::Command::new("/usr/bin/plutil")
+            .args(["-convert", "binary1", "-o"])
+            .arg(&plist)
+            .arg("--")
+            .arg(&xml_source)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let original = fs::read(&plist).unwrap();
+        assert!(original.starts_with(b"bplist00"));
+        assert_eq!(
+            bundle_version(&bundle),
+            Some(("2.3.4".to_owned(), plist.clone()))
+        );
+        assert_eq!(fs::read(&plist).unwrap(), original);
     }
 
     #[cfg(unix)]

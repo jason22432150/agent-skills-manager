@@ -11,3 +11,5 @@ R06：CLI 支援絕對專案路徑、單次手動候選根及具 schema_version 
 R08：加入 GitHub 官方 macos-15 Runner 與 Ubuntu 並行測試；CI 先產生 lockfile，再以 --locked 執行 Clippy 與測試，並由 Ubuntu Job 輸出、保存 Cargo.lock 供下一修訂版納入版本控制。此為過渡流程，不代表跨執行可重現建置；鎖檔入庫後需移除 generate-lockfile 並加入相依安全稽核。尚未新增 plist 相依，先固定現有依賴。
 
 R09：Cargo.lock 取自 CI #17 與 #18 的 Ubuntu Job 原始輸出，逐字比對一致後入庫。取消每次重新解析版本，改用 cargo fetch/clippy/test --locked。新增獨立 RustSec cargo-audit Job，不忽略公告或允許失敗。稽核工具目前透過 cargo install --locked 安裝，工具版本本身尚未固定。此處固定相依圖，不宣稱位元級可重現建置。
+
+R10：macOS 使用絕對路徑 /usr/bin/plutil 的 -extract raw -expect string -n --，安全地讀取 XML/Binary Info.plist 至 stdout，不經 shell、不執行任何 Agent、不使用 -convert 覆寫。讀取前保留 1 MiB 檔案大小限制、版本值最多 128 bytes 且字元白名單；讀取失敗標未知。macOS fixture 測試先於暫存目錄產生 binary plist 並比對原檔位元不變。非 macOS 保留受限 XML 偵測，binary 仍未知。使用系統工具會額外啟動唯讀子行程，並非純 Rust plist parser。
